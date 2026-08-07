@@ -126,6 +126,13 @@ async fn binary_format_rejects_malformed_framing() -> Result<()> {
     checksum_bytes[producer + 5] = b'1';
     std::fs::write(&checksum, checksum_bytes)?;
     assert!(matches!(validate(&checksum), Err(ankurah_cli::dump::DumpError::ChecksumMismatch { .. })));
+
+    let unknown = directory.path().join("unknown-field.akdump");
+    mutate_and_resign(&dump_file, &unknown, |records| {
+        let event = records.iter_mut().find(|record| record_text(record, "kind") == Some("event")).expect("event record");
+        insert_record_value(event, "future_field", ciborium::Value::Bool(true));
+    })?;
+    assert!(validate(&unknown).expect_err("unknown fields must fail").to_string().contains("unknown field"));
     Ok(())
 }
 

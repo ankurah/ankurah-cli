@@ -305,6 +305,9 @@ fn reachable_candidates(
     parent_graph: &HashMap<EventId, Clock>,
     candidates: &HashSet<EventId>,
 ) -> Result<HashSet<EventId>, DumpError> {
+    if candidates.is_empty() {
+        return Ok(HashSet::new());
+    }
     let mut found = HashSet::new();
     let mut visited = HashSet::new();
     let mut stack = parents.iter().cloned().collect::<Vec<_>>();
@@ -314,6 +317,9 @@ fn reachable_candidates(
         }
         if candidates.contains(&event) {
             found.insert(event.clone());
+            if found.len() == candidates.len() {
+                break;
+            }
         }
         let parents =
             parent_graph.get(&event).ok_or_else(|| invalid(0, format!("protocol-0 event {event_id} precedes its parent {event}")))?;

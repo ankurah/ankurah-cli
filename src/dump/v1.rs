@@ -5,6 +5,7 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::Path,
+    sync::Mutex,
 };
 
 use ankurah_core_0_10::{
@@ -22,7 +23,9 @@ use super::{digest_hex, invalid, validate_portable_collection, validate_source_e
 pub(crate) const DUMP_FORMAT_VERSION: u32 = 1;
 
 pub(crate) struct PreparedV1 {
-    spool: NamedTempFile,
+    record_reader: Mutex<File>,
+    file_length: u64,
+    _spool: NamedTempFile,
     summary: DumpSummary,
     entities: Vec<V0EntityPlan>,
     has_attestations: bool,
@@ -35,7 +38,16 @@ impl PreparedV1 {
         std::io::copy(&mut source, &mut spool)?;
         spool.as_file_mut().flush()?;
         let inspected = inspect(spool.reopen()?)?;
-        Ok(Self { spool, summary: inspected.summary, entities: inspected.entities, has_attestations: inspected.has_attestations })
+        let file_length = spool.as_file().metadata()?.len();
+        let record_reader = Mutex::new(spool.reopen()?);
+        Ok(Self {
+            record_reader,
+            file_length,
+            _spool: spool,
+            summary: inspected.summary,
+            entities: inspected.entities,
+            has_attestations: inspected.has_attestations,
+        })
     }
 
     pub(crate) fn summary(&self) -> DumpSummary { self.summary }
@@ -59,9 +71,12 @@ impl PreparedV1 {
     }
 
     fn read_record(&self, offset: u64) -> Result<V1Record, DumpError> {
-        let mut file = self.spool.reopen()?;
+        if offset >= self.file_length {
+            return Err(invalid(0, "migration offset points beyond the validated dump"));
+        }
+        let mut file = self.record_reader.lock().map_err(|_| invalid(0, "migration spool reader lock is poisoned"))?;
         file.seek(SeekFrom::Start(offset))?;
-        let mut reader = BufReader::new(file);
+        let mut reader = BufReader::new(&mut *file);
         let mut line = Vec::new();
         if reader.read_until(b'\n', &mut line)? == 0 {
             return Err(invalid(0, "migration offset points beyond the validated dump"));
