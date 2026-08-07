@@ -3,7 +3,7 @@ use std::{io::Cursor, path::Path, sync::Arc};
 extern crate ankurah_0_10 as ankurah;
 
 use ankurah::{policy::DEFAULT_CONTEXT as c, Model, Node, PermissiveAgent};
-use ankurah_cli::dump::{dump, load, prepare, validate, DUMP_FORMAT_VERSION};
+use ankurah_cli::dump::{dump, load, prepare, validate, DumpError, DUMP_FORMAT_VERSION};
 use ankurah_core_0_10::storage::{StorageDump, StorageEngine};
 use ankurah_proto_0_10::{CollectionId, EntityId};
 use ankurah_storage_sled_0_10::SledStorageEngine;
@@ -30,9 +30,11 @@ async fn sqlite_and_sled_round_trip_without_materialized_values() -> Result<()> 
     assert_eq!(validate(&dump_file)?, summary);
     assert_eq!(prepare(&dump_file)?.format_version(), DUMP_FORMAT_VERSION);
     assert_binary_record_encoding(&dump_file)?;
+    assert!(matches!(dump(source.as_ref(), "sqlite", &dump_file).await, Err(DumpError::OutputExists(_))));
 
     let sled = Arc::new(SledStorageEngine::with_path(directory.path().join("target-sled"))?);
     assert_eq!(load(sled.clone(), &dump_file).await?, summary);
+    assert!(matches!(load(sled.clone(), &dump_file).await, Err(DumpError::TargetNotEmpty)));
     compare_entity(source.as_ref(), sled.as_ref(), album_id).await?;
     assert_materialized_query(sled.as_ref()).await?;
 

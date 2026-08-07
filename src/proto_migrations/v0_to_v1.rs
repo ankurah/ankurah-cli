@@ -29,8 +29,8 @@ use crate::dump::{
 };
 
 pub(crate) struct PreparedMigration {
-    _staging_directory: TempDir,
     staging: Arc<SqliteStorageEngine>,
+    _staging_directory: TempDir,
 }
 
 pub(crate) async fn prepare(prepared: PreparedV1, options: LoadOptions) -> Result<PreparedMigration, DumpError> {
@@ -64,7 +64,7 @@ pub(crate) async fn prepare(prepared: PreparedV1, options: LoadOptions) -> Resul
         }
     }
 
-    Ok(PreparedMigration { _staging_directory: staging_directory, staging })
+    Ok(PreparedMigration { staging, _staging_directory: staging_directory })
 }
 
 pub(crate) async fn load<E>(engine: Arc<E>, prepared: PreparedMigration) -> Result<DumpSummary, DumpError>

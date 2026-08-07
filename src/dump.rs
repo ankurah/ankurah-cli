@@ -5,7 +5,7 @@ use std::{
     fs::File,
     io::{BufRead, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
-    sync::RwLock,
+    sync::{Mutex, RwLock},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -680,6 +680,8 @@ impl<W: Write> Write for HashingWriter<'_, W> {
 fn digest_hex(bytes: &[u8]) -> String { bytes.iter().map(|byte| format!("{byte:02x}")).collect() }
 
 struct PreparedDump {
+    record_reader: Mutex<File>,
+    file_length: u64,
     spool: NamedTempFile,
     summary: DumpSummary,
     collections: Vec<CollectionId>,
@@ -693,7 +695,9 @@ impl PreparedDump {
         std::io::copy(&mut source, &mut spool)?;
         spool.as_file_mut().flush()?;
         let (summary, collections, entities) = inspect_dump(spool.reopen()?)?;
-        Ok(Self { spool, summary, collections, entities })
+        let file_length = spool.as_file().metadata()?.len();
+        let record_reader = Mutex::new(spool.reopen()?);
+        Ok(Self { record_reader, file_length, spool, summary, collections, entities })
     }
 
     fn reader(&self) -> Result<DumpReader, DumpError> { DumpReader::new(self.spool.reopen()?) }
@@ -715,13 +719,12 @@ impl PreparedDump {
     fn read_record(&self, offset: u64) -> Result<DumpRecord, DumpError> {
         use std::io::{Seek, SeekFrom};
 
-        let mut file = self.spool.reopen()?;
-        let file_length = file.metadata()?.len();
-        if offset >= file_length {
+        if offset >= self.file_length {
             return Err(invalid(0, "record offset points beyond the validated dump"));
         }
+        let mut file = self.record_reader.lock().map_err(|_| invalid(0, "dump spool reader lock is poisoned"))?;
         file.seek(SeekFrom::Start(offset))?;
-        let (record, _) = read_record_frame(&mut file, 0, file_length - offset, None)?;
+        let (record, _) = read_record_frame(&mut *file, 0, self.file_length - offset, None)?;
         Ok(record)
     }
 }

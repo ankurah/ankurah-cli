@@ -64,6 +64,7 @@ async fn migrates_a_real_0_9_1_dump_and_completes_model_registration() -> Result
         .operations
         .iter()
         .any(|operation| { matches!(operation, Operation::Membership(Membership::Add(added)) if *added == model) }));
+    assert_eq!(state.payload.state.head.len(), 1);
     let reconciliation_id = state.payload.state.head.iter().next().expect("single reconciliation head");
     let reconciliation = events.iter().find(|event| event.payload.id() == *reconciliation_id).expect("LWW reconciliation event");
     let descendant_id = reconciliation.payload.parent.iter().next().expect("translated legacy frontier");
@@ -274,6 +275,20 @@ async fn accepts_pre_0_9_lww_state_without_event_provenance() -> Result<()> {
     let context = node.context(DEFAULT_CONTEXT)?;
     let record = context.get::<MigratedRecordView>(EntityId::from_base64(DOMAIN_ENTITY)?).await?;
     assert_eq!(record.title()?, "published");
+    Ok(())
+}
+
+#[test]
+fn legacy_format_rejects_unknown_fields() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let unknown = directory.path().join("unknown-field.akdump");
+    mutate_and_resign(V0_FIXTURE, &unknown, |records| {
+        let state = records.iter_mut().find(|record| record["kind"] == "state").expect("state record");
+        state["unknown"] = serde_json::Value::Bool(true);
+        Ok(())
+    })?;
+
+    assert!(validate(&unknown).expect_err("unknown fields must fail").to_string().contains("unknown field"));
     Ok(())
 }
 
