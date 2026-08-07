@@ -41,7 +41,7 @@ dependencies = [
 [[package]]
 name = "ankql"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankurah-core-types",
  "base64",
@@ -58,7 +58,7 @@ dependencies = [
 [[package]]
 name = "ankurah"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core",
@@ -102,7 +102,7 @@ dependencies = [
 [[package]]
 name = "ankurah-core"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core-types",
@@ -135,7 +135,7 @@ dependencies = [
 [[package]]
 name = "ankurah-core-types"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "anyhow",
  "base64",
@@ -150,7 +150,7 @@ dependencies = [
 [[package]]
 name = "ankurah-derive"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core-types",
@@ -166,7 +166,7 @@ dependencies = [
 [[package]]
 name = "ankurah-proto"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core-types",
@@ -187,7 +187,7 @@ dependencies = [
 [[package]]
 name = "ankurah-signals"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "reactive_graph",
  "tokio",
@@ -197,7 +197,7 @@ dependencies = [
 [[package]]
 name = "ankurah-storage-common"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core",
@@ -211,7 +211,7 @@ dependencies = [
 [[package]]
 name = "ankurah-storage-postgres"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core",
@@ -234,7 +234,7 @@ dependencies = [
 [[package]]
 name = "ankurah-storage-sled"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core",
@@ -258,7 +258,7 @@ dependencies = [
 [[package]]
 name = "ankurah-storage-sqlite"
 version = "0.10.0"
-source = "git+https://github.com/ankurah/ankurah?rev=402bb1697f85f2b59438dd1db05165208eec2547#402bb1697f85f2b59438dd1db05165208eec2547"
+source = "git+https://github.com/ankurah/ankurah?rev=c6e44df61df491577dfe7548cb81e87e1d36c5e1#c6e44df61df491577dfe7548cb81e87e1d36c5e1"
 dependencies = [
  "ankql",
  "ankurah-core",
