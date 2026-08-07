@@ -1,0 +1,5 @@
+# Automatic reviews are intentionally disabled. Maintainers can request a
+# focused review by commenting "@coderabbitai review" on a pull request.
+reviews:
+  auto_review:
+    enabled: false
