@@ -264,7 +264,12 @@ async fn load_current<E: StorageDump>(engine: &E, prepared: PreparedDump) -> Res
             .get(&collection_id)
             .ok_or_else(|| invalid(line, format!("validated dump did not prepare event collection {collection_id}")))?
             .clone();
-        collection.add_event(&event).await.map_err(|error| DumpError::Storage(error.to_string()))?;
+        if !collection.add_event(&event).await.map_err(|error| DumpError::Storage(error.to_string()))? {
+            return Err(DumpError::Storage(format!(
+                "event {} already exists after the target was confirmed empty; recreate the target and retry",
+                event.payload.id()
+            )));
+        }
     }
 
     let mut reader = prepared.reader()?;
@@ -279,7 +284,11 @@ async fn load_current<E: StorageDump>(engine: &E, prepared: PreparedDump) -> Res
             .get(&collection_id)
             .ok_or_else(|| invalid(line, format!("validated dump did not prepare state collection {collection_id}")))?
             .clone();
-        collection.set_state(state).await.map_err(|error| DumpError::Storage(error.to_string()))?;
+        if !collection.set_state(state).await.map_err(|error| DumpError::Storage(error.to_string()))? {
+            return Err(DumpError::Storage(
+                "state was rejected after the target was confirmed empty; recreate the target and retry".to_owned(),
+            ));
+        }
     }
 
     Ok(prepared.summary)
@@ -1183,6 +1192,9 @@ fn validate_portable_collection(id: &CollectionId, line: u64) -> Result<(), Dump
     }
     if !name.chars().all(|character| character.is_alphanumeric() || matches!(character, '_' | '.' | ':')) {
         return Err(invalid(line, format!("collection name contains non-portable characters: {name:?}")));
+    }
+    if name.starts_with(schema::RESERVED_COLLECTION_PREFIX) && schema::system_model_id(name).is_none() {
+        return Err(invalid(line, format!("collection name uses Ankurah's reserved prefix: {name:?}")));
     }
     Ok(())
 }

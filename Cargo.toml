@@ -14,12 +14,12 @@ name = "ak"
 path = "src/main.rs"
 
 [dependencies]
-ankurah-core-0-10 = { package = "ankurah-core", git = "https://github.com/ankurah/ankurah", branch = "ak-cli-0.10", version = "=0.10.0" }
-ankurah-proto-0-10 = { package = "ankurah-proto", git = "https://github.com/ankurah/ankurah", branch = "ak-cli-0.10", version = "=0.10.0" }
-ankurah-storage-postgres-0-10 = { package = "ankurah-storage-postgres", git = "https://github.com/ankurah/ankurah", branch = "ak-cli-0.10", version = "=0.10.0" }
-ankurah-storage-sled-0-10 = { package = "ankurah-storage-sled", git = "https://github.com/ankurah/ankurah", branch = "ak-cli-0.10", version = "=0.10.0" }
-ankurah-storage-sqlite-0-10 = { package = "ankurah-storage-sqlite", git = "https://github.com/ankurah/ankurah", branch = "ak-cli-0.10", version = "=0.10.0" }
-ankql-0-10 = { package = "ankql", git = "https://github.com/ankurah/ankurah", branch = "ak-cli-0.10", version = "=0.10.0" }
+ankurah-core-0-10             = { package = "ankurah-core", git = "https://github.com/ankurah/ankurah", rev = "48f512f7c1bf6bc8ca846dca245ff394774d459c", version = "=0.10.0" }
+ankurah-proto-0-10            = { package = "ankurah-proto", git = "https://github.com/ankurah/ankurah", rev = "48f512f7c1bf6bc8ca846dca245ff394774d459c", version = "=0.10.0" }
+ankurah-storage-postgres-0-10 = { package = "ankurah-storage-postgres", git = "https://github.com/ankurah/ankurah", rev = "48f512f7c1bf6bc8ca846dca245ff394774d459c", version = "=0.10.0" }
+ankurah-storage-sled-0-10     = { package = "ankurah-storage-sled", git = "https://github.com/ankurah/ankurah", rev = "48f512f7c1bf6bc8ca846dca245ff394774d459c", version = "=0.10.0" }
+ankurah-storage-sqlite-0-10   = { package = "ankurah-storage-sqlite", git = "https://github.com/ankurah/ankurah", rev = "48f512f7c1bf6bc8ca846dca245ff394774d459c", version = "=0.10.0" }
+ankql-0-10                    = { package = "ankql", git = "https://github.com/ankurah/ankurah", rev = "48f512f7c1bf6bc8ca846dca245ff394774d459c", version = "=0.10.0" }
 anyhow                        = "1.0"
 async-trait                   = "0.1"
 base64                        = "0.22"
@@ -36,6 +36,8 @@ thiserror                     = "2.0"
 tokio                         = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
-ankurah-0-10 = { package = "ankurah", git = "https://github.com/ankurah/ankurah", branch = "ak-cli-0.10", version = "=0.10.0", features = ["derive"] }
-testcontainers         = { version = "0.23", features = ["reusable-containers"] }
+ankurah-0-10 = { package = "ankurah", git = "https://github.com/ankurah/ankurah", rev = "48f512f7c1bf6bc8ca846dca245ff394774d459c", version = "=0.10.0", features = [
+    "derive",
+] }
+testcontainers = { version = "0.23", features = ["reusable-containers"] }
 testcontainers-modules = { version = "0.11.4", features = ["postgres"] }

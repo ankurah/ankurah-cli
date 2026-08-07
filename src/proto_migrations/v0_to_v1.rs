@@ -1,7 +1,7 @@
 //! Protocol generation 0 (Ankurah 0.9.x) to generation 1 (0.10.x).
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::{Arc, RwLock},
 };
 
@@ -31,7 +31,6 @@ use crate::dump::{
 pub(crate) struct PreparedMigration {
     _staging_directory: TempDir,
     staging: Arc<SqliteStorageEngine>,
-    summary: DumpSummary,
 }
 
 pub(crate) async fn prepare(prepared: PreparedV1, options: LoadOptions) -> Result<PreparedMigration, DumpError> {
@@ -65,7 +64,7 @@ pub(crate) async fn prepare(prepared: PreparedV1, options: LoadOptions) -> Resul
         }
     }
 
-    Ok(PreparedMigration { _staging_directory: staging_directory, staging, summary: prepared.summary() })
+    Ok(PreparedMigration { _staging_directory: staging_directory, staging })
 }
 
 pub(crate) async fn load<E>(engine: Arc<E>, prepared: PreparedMigration) -> Result<DumpSummary, DumpError>
@@ -73,8 +72,7 @@ where E: StorageDump + 'static {
     ensure_target_empty(engine.as_ref()).await?;
     // A destination storage failure can still leave a partial target. That is
     // a hard load failure and requires recreating the blank destination.
-    copy_staging(prepared.staging.as_ref(), engine.as_ref()).await?;
-    Ok(prepared.summary)
+    copy_staging(prepared.staging.as_ref(), engine.as_ref()).await
 }
 
 fn preflight(prepared: &PreparedV1) -> Result<Vec<&V0EntityPlan>, DumpError> {
@@ -110,10 +108,11 @@ async fn ensure_target_empty<E: StorageDump>(engine: &E) -> Result<(), DumpError
     Ok(())
 }
 
-async fn copy_staging<S: StorageDump, E: StorageEngine>(staging: &S, target: &E) -> Result<(), DumpError> {
+async fn copy_staging<S: StorageDump, E: StorageEngine>(staging: &S, target: &E) -> Result<DumpSummary, DumpError> {
     let items = staging.dump().await.map_err(|error| DumpError::Storage(error.to_string()))?;
     pin_mut!(items);
     let mut collections = HashMap::<ankurah_proto_0_10::CollectionId, Arc<dyn StorageCollection>>::new();
+    let mut summary = DumpSummary { events: 0, states: 0 };
     while let Some(item) = items.next().await {
         match item.map_err(|error| DumpError::Storage(error.to_string()))? {
             StorageDumpItem::Event(event) => {
@@ -121,16 +120,18 @@ async fn copy_staging<S: StorageDump, E: StorageEngine>(staging: &S, target: &E)
                 if !collection.add_event(&event).await.map_err(|error| DumpError::Storage(error.to_string()))? {
                     return Err(DumpError::Storage(format!("staged event {} already exists in the blank target", event.payload.id())));
                 }
+                summary.events += 1;
             }
             StorageDumpItem::State(state) => {
                 let collection = target_collection(target, &mut collections, &state.payload.collection).await?;
                 if !collection.set_state(state).await.map_err(|error| DumpError::Storage(error.to_string()))? {
                     return Err(DumpError::Storage("staged state did not change the blank target".to_owned()));
                 }
+                summary.states += 1;
             }
         }
     }
-    Ok(())
+    Ok(summary)
 }
 
 async fn target_collection<E: StorageEngine>(
@@ -181,7 +182,7 @@ async fn translate_entity(
     let getter = TranslatedEvents::default();
     let mut id_map = HashMap::<EventId, EventId>::new();
     let mut translated = Vec::with_capacity(plan.events.len());
-    let mut legacy_ancestors = HashMap::<EventId, BTreeSet<EventId>>::new();
+    let mut legacy_parents = HashMap::<EventId, Clock>::new();
     let mut legacy_lww_candidates = BTreeMap::<String, BTreeMap<EventId, Option<Value>>>::new();
 
     for (expected_id, offset) in &plan.events {
@@ -189,19 +190,8 @@ async fn translate_entity(
         if &old.id != expected_id || old.collection != plan.collection || old.entity_id != plan.entity_id {
             return Err(invalid(0, "validated protocol-0 event changed while preparing migration"));
         }
-        let mut ancestors = BTreeSet::new();
-        for parent in old.parent.iter() {
-            ancestors.insert(parent.clone());
-            ancestors.extend(
-                legacy_ancestors
-                    .get(parent)
-                    .ok_or_else(|| invalid(0, format!("protocol-0 event {} precedes its parent {parent}", old.id)))?
-                    .iter()
-                    .cloned(),
-            );
-        }
-        record_legacy_lww_candidates(&old.id, &old.operations, &ancestors, &mut legacy_lww_candidates)?;
-        legacy_ancestors.insert(old.id.clone(), ancestors);
+        record_legacy_lww_candidates(&old, &legacy_parents, &mut legacy_lww_candidates)?;
+        legacy_parents.insert(old.id.clone(), old.parent.clone());
         let parent = Clock::new(
             old.parent
                 .iter()
@@ -288,22 +278,48 @@ async fn translate_entity(
 }
 
 fn record_legacy_lww_candidates(
-    event_id: &EventId,
-    operations: &BTreeMap<String, Vec<ankurah_proto_0_10::BackendOperation>>,
-    ancestors: &BTreeSet<EventId>,
+    event: &crate::dump::v1::V0Event,
+    parent_graph: &HashMap<EventId, Clock>,
     candidates: &mut BTreeMap<String, BTreeMap<EventId, Option<Value>>>,
 ) -> Result<(), DumpError> {
-    let Some(operations) = operations.get("lww") else {
+    let Some(operations) = event.operations.get("lww") else {
         return Ok(());
     };
     let backend = LWWBackend::new();
     backend.apply_operations(operations).map_err(|error| invalid(0, error.to_string()))?;
-    for (property, value) in backend.property_values() {
+    let changed_values = backend.property_values();
+    let prior_candidates =
+        changed_values.keys().filter_map(|property| candidates.get(property)).flat_map(BTreeMap::keys).cloned().collect::<HashSet<_>>();
+    let ancestors = reachable_candidates(&event.id, &event.parent, parent_graph, &prior_candidates)?;
+    for (property, value) in changed_values {
         let property_candidates = candidates.entry(property).or_default();
         property_candidates.retain(|candidate, _| !ancestors.contains(candidate));
-        property_candidates.insert(event_id.clone(), value);
+        property_candidates.insert(event.id.clone(), value);
     }
     Ok(())
+}
+
+fn reachable_candidates(
+    event_id: &EventId,
+    parents: &Clock,
+    parent_graph: &HashMap<EventId, Clock>,
+    candidates: &HashSet<EventId>,
+) -> Result<HashSet<EventId>, DumpError> {
+    let mut found = HashSet::new();
+    let mut visited = HashSet::new();
+    let mut stack = parents.iter().cloned().collect::<Vec<_>>();
+    while let Some(event) = stack.pop() {
+        if !visited.insert(event.clone()) {
+            continue;
+        }
+        if candidates.contains(&event) {
+            found.insert(event.clone());
+        }
+        let parents =
+            parent_graph.get(&event).ok_or_else(|| invalid(0, format!("protocol-0 event {event_id} precedes its parent {event}")))?;
+        stack.extend(parents.iter().cloned());
+    }
+    Ok(found)
 }
 
 fn validate_legacy_lww_state(
@@ -323,7 +339,9 @@ fn validate_legacy_lww_state(
     }
     for (property, candidates) in candidates {
         let (event_id, _) = candidates.last_key_value().expect("a property candidate set is never empty");
-        if state.get_event_id(property) != Some(event_id.clone()) {
+        let provenance = state.get_event_id(property);
+        let unknown_legacy_provenance = Some(EventId::from_bytes([0; 32]));
+        if provenance != Some(event_id.clone()) && provenance != unknown_legacy_provenance {
             return Err(invalid(0, format!("legacy LWW property {property:?} has provenance outside its protocol-0 winning event")));
         }
     }
@@ -344,4 +362,22 @@ impl GetEvents for TranslatedEvents {
     }
 
     async fn event_stored(&self, event_id: &EventId) -> Result<bool, RetrievalError> { Ok(self.0.read().unwrap().contains_key(event_id)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn candidate_reachability_walks_direct_parent_edges() {
+        let root = EventId::from_bytes([1; 32]);
+        let middle = EventId::from_bytes([2; 32]);
+        let tip = EventId::from_bytes([3; 32]);
+        let graph = HashMap::from([(root.clone(), Clock::new([])), (middle.clone(), Clock::from(root.clone()))]);
+        let candidates = HashSet::from([root.clone(), middle.clone()]);
+
+        let reachable = reachable_candidates(&tip, &Clock::from(middle.clone()), &graph, &candidates).unwrap();
+
+        assert_eq!(reachable, candidates);
+    }
 }

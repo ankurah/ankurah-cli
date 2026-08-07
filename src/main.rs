@@ -164,6 +164,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn destructive_commands_require_the_stopped_nodes_confirmation() {
+        assert!(require_stopped(false).is_err());
+        assert!(require_stopped(true).is_ok());
+    }
+
+    #[test]
     fn dump_sources_must_already_exist() -> anyhow::Result<()> {
         let directory = tempfile::tempdir()?;
         assert!(require_sqlite_source(&directory.path().join("missing.sqlite")).is_err());

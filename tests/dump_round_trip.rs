@@ -117,6 +117,13 @@ async fn binary_format_rejects_malformed_framing() -> Result<()> {
     unsupported_bytes[8..12].copy_from_slice(&3_u32.to_be_bytes());
     std::fs::write(&unsupported, unsupported_bytes)?;
     assert!(validate(&unsupported).expect_err("unsupported version must fail").to_string().contains("unsupported dump format version 3"));
+
+    let checksum = directory.path().join("checksum.akdump");
+    let mut checksum_bytes = std::fs::read(&dump_file)?;
+    let producer = checksum_bytes.windows(6).position(|window| window == b"0.10.0").expect("producer version in header");
+    checksum_bytes[producer + 5] = b'1';
+    std::fs::write(&checksum, checksum_bytes)?;
+    assert!(matches!(validate(&checksum), Err(ankurah_cli::dump::DumpError::ChecksumMismatch { .. })));
     Ok(())
 }
 

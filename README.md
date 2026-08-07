@@ -29,8 +29,10 @@ For PostgreSQL, `DATABASE_URL` supplies the connection string unless
 `--database-url` is passed after the `postgres` subcommand. The variable's
 value is hidden from command help and parser diagnostics.
 
-Load accepts only a physically empty Ankurah target. `ak validate` checks the
-checksum, version, record encodings, memberships, and causal graph. Load then
+Load accepts only a target containing no Ankurah events or states. Other
+database objects do not make a PostgreSQL or SQLite target nonempty. `ak
+validate` checks the checksum, version, record encodings, memberships, and
+causal graph. Load then
 replays each current-format event history and requires the rebuilt raw state to
 match before records are written. An actual destination storage failure can
 still leave a partial target; discard that target, fix the failure, and load
@@ -62,7 +64,9 @@ state. The old `_ankurah_system` records are replaced rather than copied.
 
 Translation is completed in a temporary SQLite staging database before the
 destination is opened. Allow temporary disk space for the archive spool and a
-complete 0.10 staging copy.
+complete 0.10 staging copy. The CLI uses the operating system's temporary
+directory; point `TMPDIR` at a sufficiently large, access-controlled volume
+when migrating a large database.
 
 The application does not have to pre-register its models. Its first 0.10 model
 registration finds the shell by the old collection label, reuses that model ID,
@@ -89,6 +93,12 @@ covers the format prefix and all records before the final summary. It detects
 truncation or modification; it does not encrypt the archive or prove who
 created it. Dumps intentionally exclude storage-engine materialized columns,
 which are rebuilt on load.
+
+Portability targets the data shapes accepted by all three native engines.
+Collection and property names must fit PostgreSQL identifiers and use letters,
+numbers, `_`, `.`, or `:`; storage-specific names or value layouts outside
+that intersection are refused rather than producing an archive another engine
+cannot load.
 
 ## Releasing
 

@@ -43,7 +43,9 @@ async fn migrates_a_real_0_9_1_dump_and_completes_model_registration() -> Result
     assert_eq!(prepare(V0_FIXTURE)?.format_version(), 1);
 
     let target = Arc::new(SledStorageEngine::new_test()?);
-    assert_eq!(load(target.clone(), V0_FIXTURE).await?, expected);
+    let loaded = load(target.clone(), V0_FIXTURE).await?;
+    assert_ne!(loaded, expected, "protocol translation adds catalog and reconciliation records");
+    assert_eq!(loaded, dump_summary(target.as_ref()).await?);
 
     let entity_id = EntityId::from_base64(DOMAIN_ENTITY)?;
     let collection = target.collection(&CollectionId::from("migratedrecord")).await?;
@@ -149,7 +151,19 @@ async fn postgres_loads_legacy_and_emits_current_format() -> Result<()> {
     let current = directory.path().join("postgres-v2.akdump");
     dump(target.as_ref(), "postgres", &current).await?;
     assert_eq!(prepare(&current)?.format_version(), DUMP_FORMAT_VERSION);
-    validate(current)?;
+    validate(&current)?;
+
+    let restored_container =
+        postgres::Postgres::default().with_db_name("ankurah").with_user("postgres").with_password("postgres").start().await?;
+    let restored_host = restored_container.get_host().await?;
+    let restored_port = restored_container.get_host_port_ipv4(5432).await?;
+    let restored_url = format!("host={restored_host} port={restored_port} user=postgres password=postgres dbname=ankurah");
+    let restored = Arc::new(Postgres::open(&restored_url).await?);
+    load(restored.clone(), &current).await?;
+    let restored_node = Node::new_durable(restored, PermissiveAgent::new());
+    restored_node.system.wait_system_ready().await;
+    let restored_context = restored_node.context(DEFAULT_CONTEXT)?;
+    assert_eq!(restored_context.fetch::<MigratedRecordView>("body = 'hello world' AND title = 'left'").await?.len(), 1);
     Ok(())
 }
 
@@ -237,11 +251,50 @@ async fn refuses_a_legacy_lww_state_that_disagrees_with_its_events() -> Result<(
     Ok(())
 }
 
+#[tokio::test]
+async fn accepts_pre_0_9_lww_state_without_event_provenance() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let legacy = directory.path().join("legacy-lww.akdump");
+    mutate_and_resign(V0_FIXTURE, &legacy, |records| {
+        let state =
+            records.iter_mut().find(|record| record["kind"] == "state" && record["collection"] == "migratedrecord").expect("domain state");
+        let encoded = state["state_buffers"]["lww"].as_str().expect("encoded LWW state");
+        let bytes = URL_SAFE_NO_PAD.decode(encoded)?;
+        let backend = backend_from_string("lww", Some(&bytes))?;
+        let backend = Arc::downcast::<LWWBackend>(backend.as_arc_dyn_any()).map_err(|_| anyhow::anyhow!("LWW downcast failed"))?;
+        let unversioned = bincode::serialize(&backend.property_values())?;
+        state["state_buffers"]["lww"] = serde_json::Value::String(URL_SAFE_NO_PAD.encode(unversioned));
+        Ok(())
+    })?;
+
+    let target = Arc::new(SledStorageEngine::new_test()?);
+    load(target.clone(), &legacy).await?;
+    let node = Node::new_durable(target, PermissiveAgent::new());
+    node.system.wait_system_ready().await;
+    let context = node.context(DEFAULT_CONTEXT)?;
+    let record = context.get::<MigratedRecordView>(EntityId::from_base64(DOMAIN_ENTITY)?).await?;
+    assert_eq!(record.title()?, "published");
+    Ok(())
+}
+
 async fn assert_dump_empty<E: StorageDump>(engine: &E) -> Result<()> {
     let items = engine.dump().await?;
     pin_mut!(items);
     assert!(items.next().await.is_none());
     Ok(())
+}
+
+async fn dump_summary<E: StorageDump>(engine: &E) -> Result<DumpSummary> {
+    let items = engine.dump().await?;
+    pin_mut!(items);
+    let mut summary = DumpSummary { events: 0, states: 0 };
+    while let Some(item) = items.next().await {
+        match item? {
+            StorageDumpItem::Event(_) => summary.events += 1,
+            StorageDumpItem::State(_) => summary.states += 1,
+        }
+    }
+    Ok(summary)
 }
 
 fn mutate_and_resign(

@@ -21,7 +21,7 @@ jobs:
           components: rustfmt
 
       - name: Install Taplo
-        run: cargo +stable install taplo-cli --locked
+        run: cargo +stable install taplo-cli --version 0.10.0 --locked
 
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
